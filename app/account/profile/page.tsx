@@ -1,13 +1,30 @@
-// app/account/profile/page.tsx
-import UpdateProfile from "@/app/_components/UpdateProfile";
-import { getCountries } from "@/app/_lib/data-service";
+import UpdateProfileForm from "@/app/_components/UpdateProfileForm";
+import { auth } from "@/app/_lib/auth";
+import { getGuest, getCountries } from "@/app/_lib/data-service";
+import { updateGuest } from "@/app/_lib/action";
+import { redirect } from "next/navigation";
 
 export const metadata = {
   title: "Update profile",
 };
 
 export default async function Page() {
-  const countries = await getCountries(); // ✅ fetch on the server
+  const session = await auth();
+
+  // 🔐 Protect route
+  if (!session) {
+    redirect("/login"); // or handle unauthorized differently
+  }
+
+  // 🧑 Fetch guest
+  const guest = await getGuest(session.user.email);
+
+  if (!guest) {
+    throw new Error("Guest not found"); // or redirect("/account/setup")
+  }
+
+  // 🌍 Fetch countries
+  const countries = await getCountries();
 
   return (
     <div>
@@ -20,8 +37,11 @@ export default async function Page() {
         faster and smoother. See you soon!
       </p>
 
-      {/* ✅ Pass countries into UpdateProfile */}
-      <UpdateProfile countries={countries} />
+      <UpdateProfileForm
+        guest={guest}
+        countries={countries}
+        onSubmit={updateGuest}
+      />
     </div>
   );
 }

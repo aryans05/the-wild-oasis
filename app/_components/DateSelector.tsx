@@ -2,37 +2,52 @@
 
 import { useState, useEffect } from "react";
 import { differenceInCalendarDays } from "date-fns";
-import { DayPicker } from "react-day-picker";
+import { DayPicker, DateRange } from "react-day-picker";
 import "react-day-picker/dist/style.css";
 
+interface Settings {
+  minBookingLength: number;
+  maxBookingLength: number;
+  maxGuestsPerBooking: number;
+}
+
 interface DateSelectorProps {
-  selectedDate?: { from: Date | null; to: Date | null };
-  onChange?: (range: { from: Date | null; to: Date | null }) => void;
+  cabinId: string;
+  settings: Settings;
+  bookedDates: (string | Date)[];
+  selectedDate?: DateRange;
+  onChange?: (range: DateRange | undefined) => void;
   regularPrice?: number;
   discount?: number;
 }
 
 function DateSelector({
-  selectedDate,
-  onChange,
+  cabinId,
+  settings,
+  bookedDates = [],
   regularPrice = 100,
   discount = 0,
+  selectedDate,
+  onChange,
 }: DateSelectorProps) {
-  const [range, setRange] = useState<{ from: Date | null; to: Date | null }>(
-    selectedDate || { from: null, to: null }
-  );
+  const [range, setRange] = useState<DateRange | undefined>(selectedDate);
 
-  // Update parent when range changes
   useEffect(() => {
     if (onChange) onChange(range);
   }, [range, onChange]);
 
-  const resetRange = () => setRange({ from: null, to: null });
+  const resetRange = () => setRange(undefined);
 
   const numNights =
-    range.from && range.to ? differenceInCalendarDays(range.to, range.from) : 0;
+    range?.from && range?.to
+      ? differenceInCalendarDays(range.to, range.from)
+      : 0;
 
   const cabinPrice = numNights * (regularPrice - discount);
+
+  const disabledDays = bookedDates.map((d) =>
+    typeof d === "string" ? new Date(d) : d
+  );
 
   return (
     <div className="flex flex-col justify-between h-full">
@@ -40,12 +55,13 @@ function DateSelector({
         className="pt-4 place-self-center"
         mode="range"
         selected={range}
-        onSelect={(r) => setRange(r || { from: null, to: null })}
+        onSelect={setRange}
         fromMonth={new Date()}
         fromDate={new Date()}
         toYear={new Date().getFullYear() + 5}
         captionLayout="dropdown"
-        numberOfMonths={1} // ✅ Only show one calendar
+        numberOfMonths={1}
+        disabled={disabledDays}
       />
 
       <div className="flex items-center justify-between px-8 bg-accent-500 text-primary-800 h-[72px]">
@@ -64,7 +80,7 @@ function DateSelector({
             <span>/night</span>
           </p>
 
-          {numNights ? (
+          {numNights > 0 && (
             <>
               <p className="bg-accent-600 px-3 py-2 text-2xl flex items-center gap-1">
                 <span>&times;</span> <span>{numNights}</span>
@@ -74,11 +90,12 @@ function DateSelector({
                 <span className="text-2xl font-semibold">${cabinPrice}</span>
               </p>
             </>
-          ) : null}
+          )}
         </div>
 
-        {(range.from || range.to) && (
+        {range && (range.from || range.to) && (
           <button
+            type="button"
             className="border border-primary-800 py-2 px-4 text-sm font-semibold"
             onClick={resetRange}
           >

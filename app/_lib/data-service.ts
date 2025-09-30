@@ -5,7 +5,7 @@ import supabase from "@/app/_lib/supabase";
 /////////////
 // GET
 
-export async function getCabin(id) {
+export async function getCabin(id: string) {
   const { data, error } = await supabase
     .from("cabins")
     .select("*")
@@ -13,14 +13,14 @@ export async function getCabin(id) {
     .single();
 
   if (error || !data) {
-    console.error(error);
-    notFound(); // triggers Next.js not-found.js
+    console.error("getCabin error:", error?.message || error);
+    notFound(); // route-level
   }
 
   return data;
 }
 
-export async function getCabinPrice(id) {
+export async function getCabinPrice(id: string) {
   const { data, error } = await supabase
     .from("cabins")
     .select("regularPrice, discount")
@@ -28,7 +28,7 @@ export async function getCabinPrice(id) {
     .single();
 
   if (error || !data) {
-    console.error(error);
+    console.error("getCabinPrice error:", error?.message || error);
     throw new Error("Cabin price could not be loaded");
   }
 
@@ -41,16 +41,15 @@ export async function getCabins() {
     .select("id, name, maxCapacity, regularPrice, discount, image")
     .order("name");
 
-  if (error || !data) {
-    console.error(error);
+  if (error) {
+    console.error("getCabins error:", error?.message || error);
     throw new Error("Cabins could not be loaded");
   }
 
-  return data;
+  return data ?? [];
 }
 
-// Guests are uniquely identified by their email address
-export async function getGuest(email) {
+export async function getGuest(email: string) {
   const { data, error } = await supabase
     .from("guests")
     .select("*")
@@ -58,14 +57,14 @@ export async function getGuest(email) {
     .maybeSingle();
 
   if (error) {
-    console.error(error);
+    console.error("getGuest error:", error?.message || error);
     throw new Error("Guest could not be loaded");
   }
 
   return data;
 }
 
-export async function getBooking(id) {
+export async function getBooking(id: string) {
   const { data, error } = await supabase
     .from("bookings")
     .select("*")
@@ -73,47 +72,48 @@ export async function getBooking(id) {
     .single();
 
   if (error || !data) {
-    console.error(error);
+    console.error("getBooking error:", error?.message || error);
     notFound();
   }
 
   return data;
 }
 
-export async function getBookings(guestId) {
+export async function getBookings(guestId: string) {
   const { data, error } = await supabase
     .from("bookings")
     .select(
-      "id, created_at, startDate, endDate, numNights, numGuests, totalPrice, guestId, cabinId, cabins(name, image)"
+      // ✅ FIX: use numNight (singular, matches your DB schema)
+      "id, created_at, startDate, endDate, numNight, numGuests, totalPrice, guestId, cabinId, cabins(name, image)"
     )
     .eq("guestId", guestId)
     .order("startDate");
 
-  if (error || !data) {
-    console.error(error);
+  if (error) {
+    console.error("getBookings error:", error?.message || error);
     throw new Error("Bookings could not be loaded");
   }
 
-  return data;
+  return data ?? [];
 }
 
-export async function getBookedDatesByCabinId(cabinId) {
-  let today = new Date();
+export async function getBookedDatesByCabinId(cabinId: string) {
+  const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
-  today = today.toISOString();
 
   const { data, error } = await supabase
     .from("bookings")
-    .select("startDate, endDate")
+    .select("startDate, endDate, status")
     .eq("cabinId", cabinId)
-    .or(`startDate.gte.${today},status.eq.checked-in`);
+    .gte("endDate", today.toISOString());
 
-  if (error || !data) {
-    console.error(error);
+  if (error) {
+    console.error("getBookedDatesByCabinId error:", error?.message || error);
     throw new Error("Booked dates could not be loaded");
   }
 
-  return data
+  return (data ?? [])
+    .filter((b) => b.status === "checked-in" || new Date(b.endDate) >= today)
     .map((booking) =>
       eachDayOfInterval({
         start: new Date(booking.startDate),
@@ -127,7 +127,7 @@ export async function getSettings() {
   const { data, error } = await supabase.from("settings").select("*").single();
 
   if (error || !data) {
-    console.error(error);
+    console.error("getSettings error:", error?.message || error);
     throw new Error("Settings could not be loaded");
   }
 
@@ -137,12 +137,12 @@ export async function getSettings() {
 export async function getCountries() {
   try {
     const res = await fetch(
-      "https://restcountries.com/v2/all?fields=name,flag"
+      "https://restcountries.com/v3.1/all?fields=name,flags"
     );
-    const countries = await res.json();
-    return countries;
+    if (!res.ok) throw new Error("Failed to fetch countries");
+    return await res.json();
   } catch (err) {
-    console.error(err);
+    console.error("getCountries error:", err);
     throw new Error("Countries could not be loaded");
   }
 }
@@ -150,7 +150,7 @@ export async function getCountries() {
 /////////////
 // CREATE
 
-export async function createGuest(newGuest) {
+export async function createGuest(newGuest: any) {
   const { data, error } = await supabase
     .from("guests")
     .insert([newGuest])
@@ -158,14 +158,14 @@ export async function createGuest(newGuest) {
     .single();
 
   if (error || !data) {
-    console.error(error);
+    console.error("createGuest error:", error?.message || error);
     throw new Error("Guest could not be created");
   }
 
   return data;
 }
 
-export async function createBooking(newBooking) {
+export async function createBooking(newBooking: any) {
   const { data, error } = await supabase
     .from("bookings")
     .insert([newBooking])
@@ -173,7 +173,7 @@ export async function createBooking(newBooking) {
     .single();
 
   if (error || !data) {
-    console.error(error);
+    console.error("createBooking error:", error?.message, error?.details);
     throw new Error("Booking could not be created");
   }
 
@@ -183,7 +183,7 @@ export async function createBooking(newBooking) {
 /////////////
 // UPDATE
 
-export async function updateGuest(id, updatedFields) {
+export async function updateGuest(id: string, updatedFields: any) {
   const { data, error } = await supabase
     .from("guests")
     .update(updatedFields)
@@ -192,14 +192,14 @@ export async function updateGuest(id, updatedFields) {
     .single();
 
   if (error || !data) {
-    console.error(error);
+    console.error("updateGuest error:", error?.message || error);
     throw new Error("Guest could not be updated");
   }
 
   return data;
 }
 
-export async function updateBooking(id, updatedFields) {
+export async function updateBooking(id: string, updatedFields: any) {
   const { data, error } = await supabase
     .from("bookings")
     .update(updatedFields)
@@ -208,7 +208,7 @@ export async function updateBooking(id, updatedFields) {
     .single();
 
   if (error || !data) {
-    console.error(error);
+    console.error("updateBooking error:", error?.message || error);
     throw new Error("Booking could not be updated");
   }
 
@@ -218,17 +218,13 @@ export async function updateBooking(id, updatedFields) {
 /////////////
 // DELETE
 
-export async function deleteBooking(id) {
-  const { data, error } = await supabase
-    .from("bookings")
-    .delete()
-    .eq("id", id)
-    .select();
+export async function deleteBooking(id: string) {
+  const { error } = await supabase.from("bookings").delete().eq("id", id);
 
   if (error) {
-    console.error(error);
+    console.error("deleteBooking error:", error?.message || error);
     throw new Error("Booking could not be deleted");
   }
 
-  return data; // array of deleted rows
+  return true;
 }

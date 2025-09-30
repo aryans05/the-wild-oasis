@@ -1,13 +1,15 @@
-import { ReactNode } from "react";
-import { Josefin_Sans } from "next/font/google";
+import Logo from "@/app/_components/Logo";
+import Navigation from "@/app/_components/Navigation";
 
-import "@/app/_styles/globals.css";
-import Header from "./_components/Header";
+import { Josefin_Sans } from "next/font/google";
 
 const josefin = Josefin_Sans({
   subsets: ["latin"],
   display: "swap",
 });
+
+import "@/app/_styles/globals.css";
+import Header from "./_components/Header";
 
 export const metadata = {
   title: {
@@ -18,8 +20,7 @@ export const metadata = {
     "Luxurious cabin hotel, located in the heart of the Italian Dolomites, surrounded by beautiful mountains and dark forests",
 };
 
-// ✅ Explicitly type the props
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body

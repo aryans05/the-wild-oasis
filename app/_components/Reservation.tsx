@@ -1,38 +1,62 @@
+"use client";
+
+import { useState } from "react";
 import DateSelector from "./DateSelector";
 import ReservationForm from "./ReservationForm";
-import { getSettings, getBookedDatesByCabinId } from "@/app/_lib/data-service";
+import { DateRange } from "react-day-picker";
+import LoginMessage from "./LoginMessage";
+
+// App settings type
+interface Settings {
+  minBookingLength: number;
+  maxBookingLength: number;
+  maxGuestsPerBooking: number;
+}
+
+// User type from NextAuth session
+interface User {
+  id: string; // NextAuth token.sub is always string
+  guestId?: string;
+  name?: string | null;
+  email?: string | null;
+  image?: string | null;
+}
 
 interface ReservationProps {
   cabinId: string;
+  bookedDates: (Date | string)[];
+  settings: Settings;
+  user: User | null; // ✅ expect user directly, not whole session
 }
 
-export default async function Reservation({ cabinId }: ReservationProps) {
-  try {
-    // Fetch settings + booked dates in parallel
-    const [settings, bookedDates] = await Promise.all([
-      getSettings(),
-      getBookedDatesByCabinId(cabinId),
-    ]);
+export default function Reservation({
+  cabinId,
+  bookedDates,
+  settings,
+  user,
+}: ReservationProps) {
+  const [selectedRange, setSelectedRange] = useState<DateRange | undefined>();
 
-    return (
-      <div className="grid grid-cols-2 gap-8 border border-primary-800 min-h-[400px] mb-10 text-accent-400">
-        {/* Pass settings and bookedDates into DateSelector */}
-        <DateSelector settings={settings} bookedDates={bookedDates} />
-        <ReservationForm />
-      </div>
-    );
-  } catch (error) {
-    console.error("Failed to load settings or booked dates:", error);
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 border border-primary-800 rounded-lg p-6 min-h-[400px] mb-10 text-accent-400">
+      <DateSelector
+        settings={settings}
+        bookedDates={bookedDates}
+        cabinId={cabinId}
+        selectedDate={selectedRange}
+        onChange={setSelectedRange}
+      />
 
-    return (
-      <div className="p-6 border border-red-600 text-center text-red-500">
-        <p className="font-semibold mb-3">
-          Something went wrong while loading reservation data.
-        </p>
-        <button className="bg-accent-500 text-primary-900 font-semibold py-2 px-4 rounded">
-          Try again
-        </button>
-      </div>
-    );
-  }
+      {user ? (
+        <ReservationForm
+          cabinId={cabinId}
+          selectedDate={selectedRange}
+          settings={settings}
+          user={user} // ✅ no TS error
+        />
+      ) : (
+        <LoginMessage />
+      )}
+    </div>
+  );
 }
