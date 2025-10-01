@@ -1,7 +1,7 @@
 "use server";
 
 import { auth, signIn, signOut } from "./auth";
-import { getBookings } from "./data-service";
+import { getBookings, getCabinPrice } from "./data-service";
 import supabase from "./supabase";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -15,18 +15,12 @@ export async function updateGuest(formData: FormData) {
   const nationality = (formData.get("nationality") as string) || null;
   const countryFlag = (formData.get("countryFlag") as string) || null;
 
-  // ✅ safer validation
   if (!/^[a-zA-Z0-9-\s]{6,20}$/.test(nationalID)) {
     throw new Error("Please provide a valid national ID");
   }
 
-  const updateData = {
-    nationality,
-    countryFlag,
-    nationalID,
-  };
+  const updateData = { nationality, countryFlag, nationalID };
 
-  // ✅ Use email instead of guestId (safer, guaranteed unique)
   const { error } = await supabase
     .from("guests")
     .update(updateData)
@@ -35,11 +29,7 @@ export async function updateGuest(formData: FormData) {
     .single();
 
   if (error) {
-    console.error(
-      "Supabase error in updateGuest:",
-      error.message,
-      error.details
-    );
+    console.error("Supabase error in updateGuest:", error.message, error.details);
     throw new Error("Guest could not be updated");
   }
 
@@ -51,7 +41,6 @@ export async function createBooking(bookingData: any, formData: FormData) {
   const session = await auth();
   if (!session) throw new Error("You must be logged in");
 
-  // Find guest record by email
   const { data: guest } = await supabase
     .from("guests")
     .select("id")
@@ -60,14 +49,18 @@ export async function createBooking(bookingData: any, formData: FormData) {
 
   if (!guest) throw new Error("Guest not found");
 
+  // ✅ Always calculate cabin price on the server
+  const { regularPrice, discount } = await getCabinPrice(bookingData.cabinId);
+  const cabinPrice = bookingData.numNight * (regularPrice - discount);
+
   const newBooking = {
     ...bookingData,
-    guestId: guest.id, // ✅ link booking to guest.id
+    guestId: guest.id,
     numGuests: Number(formData.get("numGuests")),
-    observations:
-      (formData.get("observations") as string)?.slice(0, 1000) || "",
+    observations: (formData.get("observations") as string)?.slice(0, 1000) || "",
+    cabinPrice,
     extrasPrice: 0,
-    totalPrice: bookingData.cabinPrice,
+    totalPrice: cabinPrice,
     isPaid: false,
     hasBreakfast: false,
     status: "unconfirmed",
@@ -76,7 +69,7 @@ export async function createBooking(bookingData: any, formData: FormData) {
   const { error } = await supabase.from("bookings").insert([newBooking]);
 
   if (error) {
-    console.error("Supabase error in createBooking:", error.message);
+    console.error("Supabase error in createBooking:", error.message, error.details);
     throw new Error("Booking could not be created");
   }
 
@@ -85,11 +78,12 @@ export async function createBooking(bookingData: any, formData: FormData) {
 }
 
 // DELETE BOOKING
-export async function deleteBooking(bookingId: number) {
+export async function deleteReservation(formData: FormData) {
+  const bookingId = String(formData.get("bookingId")); // ✅ keep as string (UUID-safe)
+
   const session = await auth();
   if (!session) throw new Error("You must be logged in");
 
-  // Look up guest id
   const { data: guest } = await supabase
     .from("guests")
     .select("id")
@@ -98,32 +92,32 @@ export async function deleteBooking(bookingId: number) {
 
   if (!guest) throw new Error("Guest not found");
 
-  // Ensure user owns booking
+  // Authorization
   const guestBookings = await getBookings(guest.id);
-  const guestBookingIds = guestBookings.map((b) => b.id);
+  const guestBookingIds = guestBookings.map((b) => String(b.id));
 
   if (!guestBookingIds.includes(bookingId)) {
     throw new Error("You are not allowed to delete this booking");
   }
 
-  const { error } = await supabase
-    .from("bookings")
-    .delete()
-    .eq("id", bookingId);
+  // Delete booking
+  const { error } = await supabase.from("bookings").delete().eq("id", bookingId);
 
-  if (error) throw new Error("Booking could not be deleted");
+  if (error) {
+    console.error("Supabase error in deleteReservation:", error.message, error.details);
+    throw new Error("Booking could not be deleted");
+  }
 
   revalidatePath("/account/reservations");
 }
 
 // UPDATE BOOKING
 export async function updateBooking(formData: FormData) {
-  const bookingId = Number(formData.get("bookingId"));
+  const bookingId = String(formData.get("bookingId")); // ✅ keep consistent
 
   const session = await auth();
   if (!session) throw new Error("You must be logged in");
 
-  // Look up guest id
   const { data: guest } = await supabase
     .from("guests")
     .select("id")
@@ -132,19 +126,16 @@ export async function updateBooking(formData: FormData) {
 
   if (!guest) throw new Error("Guest not found");
 
-  // Authorization check
   const guestBookings = await getBookings(guest.id);
-  const guestBookingIds = guestBookings.map((b) => b.id);
+  const guestBookingIds = guestBookings.map((b) => String(b.id));
 
   if (!guestBookingIds.includes(bookingId)) {
     throw new Error("You are not allowed to update this booking");
   }
 
-  // Update
   const updateData = {
     numGuests: Number(formData.get("numGuests")),
-    observations:
-      (formData.get("observations") as string)?.slice(0, 1000) || "",
+    observations: (formData.get("observations") as string)?.slice(0, 1000) || "",
   };
 
   const { error } = await supabase
@@ -155,7 +146,7 @@ export async function updateBooking(formData: FormData) {
     .single();
 
   if (error) {
-    console.error("Supabase error in updateBooking:", error.message);
+    console.error("Supabase error in updateBooking:", error.message, error.details);
     throw new Error("Booking could not be updated");
   }
 

@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { createBooking, getCabinPrice } from "@/app/_lib/data-service";
+import { createBooking } from "@/app/_lib/action"; // ✅ matches action.ts
 import { DateRange } from "react-day-picker";
 import { differenceInCalendarDays } from "date-fns";
 
 interface User {
-  id: string; // Google/NextAuth ID
-  guestId?: string; // 👈 Supabase guestId
+  id: string;
+  guestId?: string;
   name?: string;
   email?: string;
   image?: string;
@@ -21,7 +21,7 @@ interface ReservationFormProps {
     maxBookingLength: number;
     maxGuestsPerBooking: number;
   };
-  user: User | null; // ✅ passed from session
+  user: User | null;
 }
 
 function ReservationForm({
@@ -55,29 +55,22 @@ function ReservationForm({
       return;
     }
 
-    const { regularPrice, discount } = await getCabinPrice(cabinId);
-    const cabinPrice = numNight * (regularPrice - discount);
-    const extrasPrice = 0;
-    const totalPrice = cabinPrice + extrasPrice;
-
-    const newBooking = {
+    // ✅ Prepare bookingData (server will calculate cabinPrice again)
+    const bookingData = {
+      cabinId,
       startDate: selectedDate.from.toISOString(),
       endDate: selectedDate.to.toISOString(),
       numNight,
-      numGuests,
-      observations,
-      cabinPrice,
-      extrasPrice,
-      totalPrice,
-      cabinId,
-      guestId: user?.guestId ?? null, // 👈 use Supabase guestId, not Google id
-      status: "unconfirmed",
+      cabinPrice: 0, // placeholder, server recalculates
     };
 
+    const formData = new FormData();
+    formData.append("numGuests", String(numGuests));
+    formData.append("observations", observations);
+
     try {
-      const booking = await createBooking(newBooking);
-      console.log("✅ Booking created:", booking);
-      alert("Booking successful!");
+      // ✅ Call server action: will insert + redirect to /cabins/thankyou
+      await createBooking(bookingData, formData);
     } catch (error) {
       console.error("❌ Failed to create booking:", error);
       alert("Failed to create booking.");
@@ -86,7 +79,7 @@ function ReservationForm({
 
   return (
     <div className="scale-[1.01]">
-      {/* ✅ User Info Header */}
+      {/* User Info Header */}
       <div className="bg-primary-800 text-primary-300 px-16 py-2 flex items-center gap-4">
         {user ? (
           <>
@@ -105,7 +98,7 @@ function ReservationForm({
         )}
       </div>
 
-      {/* ✅ Controlled form */}
+      {/* Booking Form */}
       <form
         onSubmit={handleSubmit}
         className="bg-primary-900 py-10 px-16 text-lg flex gap-5 flex-col"
@@ -133,7 +126,7 @@ function ReservationForm({
           </select>
         </div>
 
-        {/* Notes */}
+        {/* Observations */}
         <div className="space-y-2">
           <label htmlFor="observations">
             Anything we should know about your stay?
@@ -150,11 +143,9 @@ function ReservationForm({
 
         {/* Submit */}
         <div className="flex justify-end items-center gap-6">
-          <p className="text-primary-300 text-base">Start by selecting dates</p>
-
           <button
             type="submit"
-            disabled={!user} // ✅ block booking if not logged in
+            disabled={!user}
             className="bg-accent-500 px-8 py-4 text-primary-800 font-semibold hover:bg-accent-600 transition-all disabled:cursor-not-allowed disabled:bg-gray-500 disabled:text-gray-300"
           >
             Reserve now

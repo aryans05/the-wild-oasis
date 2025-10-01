@@ -10,33 +10,46 @@ const authConfig = {
     }),
   ],
   callbacks: {
+    // 1) Attach guestId to token during login
+    async jwt({ token, user }) {
+      if (user?.email) {
+        try {
+          // Find guest in Supabase
+          let guest = await getGuest(user.email);
+
+          // If not found, create it
+          if (!guest) {
+            guest = await createGuest({
+              email: user.email,
+              fullName: user.name,
+            });
+          }
+
+          // Attach guestId to JWT token
+          token.guestId = guest.id;
+        } catch (err) {
+          console.error("❌ Error attaching guestId to token:", err);
+        }
+      }
+      return token;
+    },
+
+    // 2) Expose guestId + Google ID in session
     async session({ session, token }: any) {
       if (session.user) {
         session.user.id = token.sub; // Google ID
-        session.user.guestId = token.guestId ?? null; // attach guestId if exists
+        session.user.guestId = token.guestId ?? null; // Supabase guestId
       }
       return session;
     },
 
+    // 3) Simple auth guard
     authorized({ auth }: any) {
       return !!auth?.user;
     },
-
-    async signIn({ user }) {
-      try {
-        const existingGuest = await getGuest(user.email!);
-        if (!existingGuest) {
-          await createGuest({
-            email: user.email!,
-            fullName: user.name,
-          });
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    },
   },
+
+  // Custom sign-in page
   pages: {
     signIn: "/login",
   },

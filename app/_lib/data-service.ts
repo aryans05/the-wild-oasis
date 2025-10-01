@@ -14,7 +14,7 @@ export async function getCabin(id: string) {
 
   if (error || !data) {
     console.error("getCabin error:", error?.message || error);
-    notFound(); // route-level
+    notFound();
   }
 
   return data;
@@ -52,7 +52,7 @@ export async function getCabins() {
 export async function getGuest(email: string) {
   const { data, error } = await supabase
     .from("guests")
-    .select("*")
+    .select("id, email, fullName, nationality, nationalID, countryFlag") // ✅ ensure id is selected
     .eq("email", email)
     .maybeSingle();
 
@@ -83,7 +83,6 @@ export async function getBookings(guestId: string) {
   const { data, error } = await supabase
     .from("bookings")
     .select(
-      // ✅ FIX: use numNight (singular, matches your DB schema)
       "id, created_at, startDate, endDate, numNight, numGuests, totalPrice, guestId, cabinId, cabins(name, image)"
     )
     .eq("guestId", guestId)
@@ -154,7 +153,7 @@ export async function createGuest(newGuest: any) {
   const { data, error } = await supabase
     .from("guests")
     .insert([newGuest])
-    .select()
+    .select("id, email, fullName, nationality, nationalID, countryFlag") // ✅ force return id
     .single();
 
   if (error || !data) {
@@ -169,7 +168,7 @@ export async function createBooking(newBooking: any) {
   const { data, error } = await supabase
     .from("bookings")
     .insert([newBooking])
-    .select()
+    .select("id, startDate, endDate, guestId") // ✅ force return id
     .single();
 
   if (error || !data) {
@@ -188,7 +187,7 @@ export async function updateGuest(id: string, updatedFields: any) {
     .from("guests")
     .update(updatedFields)
     .eq("id", id)
-    .select()
+    .select("id, email, fullName, nationality, nationalID, countryFlag")
     .single();
 
   if (error || !data) {
@@ -204,7 +203,7 @@ export async function updateBooking(id: string, updatedFields: any) {
     .from("bookings")
     .update(updatedFields)
     .eq("id", id)
-    .select()
+    .select("id, startDate, endDate, guestId")
     .single();
 
   if (error || !data) {

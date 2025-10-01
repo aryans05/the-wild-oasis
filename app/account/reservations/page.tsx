@@ -1,12 +1,39 @@
 import ReservationCard from "@/app/_components/ReservationCard";
+import { getBookings } from "@/app/_lib/data-service";
+import { auth } from "@/app/_lib/auth";
+import supabase from "@/app/_lib/supabase";
+import { BookingWithCabin } from "@/app/_lib/types";
 
 export const metadata = {
   title: "Reservations",
 };
 
-export default function Page() {
-  // CHANGE
-  const bookings = [];
+export default async function Page() {
+  const session = await auth();
+
+  if (!session?.user) {
+    return (
+      <p className="text-lg text-red-400">
+        You must be logged in to view your reservations.
+      </p>
+    );
+  }
+
+  // ✅ Lookup guest by email
+  const { data: guest, error } = await supabase
+    .from("guests")
+    .select("id")
+    .eq("email", session.user.email)
+    .single();
+
+  if (error || !guest) {
+    throw new Error(
+      "No guest profile found. Please update your profile first."
+    );
+  }
+
+  // ✅ Fetch bookings using the guest.id
+  const bookings = await getBookings(guest.id);
 
   return (
     <div>
@@ -23,7 +50,7 @@ export default function Page() {
         </p>
       ) : (
         <ul className="space-y-6">
-          {bookings.map((booking) => (
+          {bookings.map((booking: BookingWithCabin) => (
             <ReservationCard booking={booking} key={booking.id} />
           ))}
         </ul>
